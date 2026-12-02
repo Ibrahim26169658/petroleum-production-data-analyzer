@@ -1,0 +1,60 @@
+
+PETROLEUM PRODUCTION DATA ANALYZER
+PROJECT 02 — TECHNICAL REPORT
+
+Author: Ibrahim Adnan
+Department: Petroleum Engineering
+Institution: Bayero University Kano
+
+1. PROJECT OVERVIEW
+
+A Python-based application for managing, validating,
+storing, and analyzing daily oil production records
+from multiple wells.
+
+2. KEY FEATURES
+
+- Multiple well registration
+- Production data validation
+- Duplicate well prevention
+- Production data retrieval
+- Total and average production calculations
+- Maximum and minimum production analysis
+- Overall well performance comparison
+- JSON database storage
+- CSV data export
+- Automated testing
+
+3. DATASET SUMMARY
+
+Number of wells: 5
+Production records: 19
+Total production: 11,676.5 barrels
+Average production: 614.55 barrels/day
+
+4. AUTOMATED TESTING
+
+Total tests: 33
+Passed: 33
+Failed: 0
+Errors: 0
+
+5. TECHNOLOGIES
+
+Python 3
+JSON
+CSV
+unittest
+
+6. ENGINEERING APPLICATION
+
+The application demonstrates how production
+measurements from multiple wells can be organized,
+validated, and analyzed to support basic production
+monitoring and comparison.
+
+7. DISCLAIMER
+
+This is an educational software project.
+Its outputs should not be treated as independently
+validated engineering or operational decisions.
