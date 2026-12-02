@@ -1,53 +1,89 @@
-
 # Petroleum Production Data Analyzer
 
-## Project Overview
+A Python tool (standard library only) for storing, validating and analysing daily oil production records from multiple wells.
 
-The Petroleum Production Data Analyzer is a Python-based application designed to manage, validate, store, and analyze daily oil production records from multiple wells.
-
-It provides automated production calculations, well performance summaries, database persistence, and CSV data export.
+**Status:** Completed learning project (v1.1). Educational only; not for operational decisions.
 
 ## Features
 
-- Register multiple oil wells.
-- Validate production measurements.
-- Prevent duplicate well registration.
-- Retrieve well production records.
-- Calculate total and average production.
-- Identify maximum and minimum production.
-- Compare production across wells.
-- Generate individual well reports.
-- Generate overall production statistics.
-- Save and load production records using JSON.
-- Export production records to CSV.
-- Handle missing and corrupted JSON files.
-- Support zero and decimal production values.
+- Register multiple wells, with duplicate prevention (case-insensitive).
+- Validate production values: numbers only, no negatives, NaN or infinity. Zero and decimals are accepted.
+- Retrieve a well's records and count them.
+- Total, average, maximum and minimum production for each well.
+- Overall total and overall average across all wells.
+- Highest and lowest producing well.
+- Individual well summaries.
+- Save and load records as JSON, with safe saving and damaged-file protection.
+- Export records to CSV.
 
-## Technologies
+## How the data is stored
 
-- Python 3
-- JSON
-- CSV
-- unittest
+Each well name maps to a list of daily production values in barrels. The first value is "Day 1". There are no calendar dates yet, and a missing day cannot be told apart from a zero.
 
-## Sample Dataset
+## Quick start
 
-| Well | Daily Production (barrels) |
-|---|---|
-| Taura-1 | 800, 850, 900, 750, 700 |
-| Kano-2 | 600, 650, 700, 750, 800 |
+```python
+from production_analyzer import (
+    register_well, load_production_data,
+    generate_production_summary, find_highest_producing_well,
+)
 
-## Automated Testing
+wells = load_production_data("production_data.json")
+register_well(wells, "Warri-6", [420, 430, 440])   # True
+register_well(wells, "taura-1", [100])             # False: duplicate name
 
-Total Tests: 33
+print(generate_production_summary("Taura-1", wells["Taura-1"]))
+print(find_highest_producing_well(wells))
+```
 
-Passed: 33
+Output:
 
-Failed: 0
+```
+Production Summary: Taura-1
+Total Production: 4000 barrels
+Average Production: 800.00 barrels/day
+Maximum Production: 900 (Day 3)
+Minimum Production: 700 (Day 5)
+Taura-1
+```
 
-Errors: 0
+## Definitions
 
-Run the tests using:
+- **Well average:** total production divided by the number of records.
+- **Overall average:** the mean of every record from every well. It is not the field's daily rate.
+- **Highest/lowest producing well:** by average daily production. Use `by="total"` or `by="peak"` for cumulative production or best single day.
+
+## Safe storage
+
+- Data is checked before saving and written through a temporary file, so a crash cannot leave a half-written file.
+- A missing file loads as an empty database.
+- A damaged or invalid file is never silently replaced: a copy is saved as `<file>.corrupt`, the original is left untouched, and `CorruptedDataError` is raised.
+
+## Sample dataset (`production_data.json`)
+
+| Well | Records | Total (bbl) |
+|---|---|---|
+| Taura-1 | 5 | 4,000 |
+| Kano-2 | 5 | 3,500 |
+| Kaduna-3 | 3 | 1,650 |
+| Abuja-4 | 3 | 1,100 |
+| Lagos-5 | 3 | 1,426.5 |
+
+Total: 5 wells, 19 records, 11,676.5 barrels. Mean per record: 614.55.
+
+## Run the tests
 
 ```bash
-PYTHONPATH=src python -m unittest discover -s tests -v
+python -m unittest discover -v
+```
+
+44 tests, all passing (run on Google Colab, 2 December 2026).
+
+## Known limitations
+
+- No dates: records are positions in a list.
+- Zero production and missing data are not distinguished.
+- The project is a set of functions with no menu or command-line interface yet.
+- Statistics on an empty list return 0.
+- Well names starting with `=`, `+`, `-` or `@` are not sanitised, and spreadsheets may treat them as formulas when opening the CSV.
+- Educational software: not validated for operational use.
