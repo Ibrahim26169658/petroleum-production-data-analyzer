@@ -1,6 +1,5 @@
-
 PETROLEUM PRODUCTION DATA ANALYZER
-PROJECT 02 — TECHNICAL REPORT
+PROJECT 02 - TECHNICAL REPORT (v1.1)
 
 Author: Ibrahim Adnan
 Department: Petroleum Engineering
@@ -8,53 +7,71 @@ Institution: Bayero University Kano
 
 1. PROJECT OVERVIEW
 
-A Python-based application for managing, validating,
-storing, and analyzing daily oil production records
-from multiple wells.
+A Python application (standard library only) for storing,
+validating and analysing daily oil production records from
+multiple wells.
 
 2. KEY FEATURES
 
-- Multiple well registration
-- Production data validation
-- Duplicate well prevention
+- Multiple well registration with duplicate prevention
+- Production data validation (no negatives, text, NaN or infinity)
+- Zero and decimal production values supported
 - Production data retrieval
-- Total and average production calculations
-- Maximum and minimum production analysis
-- Overall well performance comparison
-- JSON database storage
-- CSV data export
-- Automated testing
+- Total, average, maximum and minimum production
+- Overall total and overall average across wells
+- Highest and lowest producing well
+- Individual well summaries
+- JSON storage with safe saving and damaged-file protection
+- CSV export
 
-3. DATASET SUMMARY
+3. DATA MODEL
+
+Each well name maps to a list of daily production values in
+barrels. Day 1 is the first value. Records have no calendar
+dates, and a missing day cannot be told apart from a zero.
+
+4. DATASET SUMMARY
 
 Number of wells: 5
 Production records: 19
 Total production: 11,676.5 barrels
-Average production: 614.55 barrels/day
+Mean production per record: 614.55 barrels
 
-4. AUTOMATED TESTING
+The mean is taken over all well-day records. It is not the
+field's average daily rate.
 
-Total tests: 33
-Passed: 33
+5. AUTOMATED TESTING
+
+Total tests: 44
+Passed: 44
 Failed: 0
 Errors: 0
 
-5. TECHNOLOGIES
+Run on Google Colab on 2 December 2026, from a fresh clone of
+the repository, with: python -m unittest discover -v
 
-Python 3
-JSON
-CSV
-unittest
+6. VERSION 1.1 CHANGES
 
-6. ENGINEERING APPLICATION
+- A damaged JSON file is no longer replaced by an empty
+  database. A backup copy is kept and an error is raised.
+- Data is validated when it is loaded and when it is saved.
+  Saving uses a temporary file, then replaces the old file.
+- Highest and lowest producing well is now decided by average
+  daily production. It was previously decided by the single
+  best or worst day.
+- 11 tests added (33 to 44): decimals, zeros, ranking, damaged
+  files, backups, invalid contents, safe saving and CSV content.
 
-The application demonstrates how production
-measurements from multiple wells can be organized,
-validated, and analyzed to support basic production
-monitoring and comparison.
+7. LIMITATIONS
 
-7. DISCLAIMER
+- No dates; zero and missing data are not distinguished.
+- No menu or command-line interface yet.
+- Statistics on an empty list return 0.
+- Well names starting with = + - or @ are not sanitised and may
+  be read as formulas by spreadsheet programs.
 
-This is an educational software project.
-Its outputs should not be treated as independently
-validated engineering or operational decisions.
+8. DISCLAIMER
+
+This is an educational software project. Its outputs should not
+be treated as independently validated engineering or
+operational decisions.
