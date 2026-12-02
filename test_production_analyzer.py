@@ -3,6 +3,7 @@ import unittest
 import math
 import os
 import tempfile
+import csv
 
 from production_analyzer import (
     validate_production,
@@ -21,6 +22,7 @@ from production_analyzer import (
     load_production_data,
     export_production_to_csv,
     generate_production_summary,
+    CorruptedDataError,
 )
 
 
@@ -163,6 +165,120 @@ class TestProductionAnalyzer(unittest.TestCase):
         )
         self.assertIn("Total Production: 2550 barrels", report)
         self.assertIn("Maximum Production: 900 (Day 3)", report)
+
+
+    # ---------- added after the Project 02 review ----------
+
+    def test_decimal_values_supported(self):
+        data = [450.5, 475.75, 500.25]
+        self.assertTrue(all(validate_production(x) for x in data))
+        self.assertEqual(calculate_total_production(data), 1426.5)
+        self.assertAlmostEqual(calculate_average_production(data), 475.5)
+
+    def test_zero_values_in_calculations(self):
+        data = [0, 500, 600]
+        self.assertEqual(calculate_total_production(data), 1100)
+        self.assertEqual(calculate_minimum_production(data), 0)
+        report = generate_production_summary("Abuja-4", data)
+        self.assertIn("Minimum Production: 0 (Day 1)", report)
+
+    def test_ranking_uses_average_not_single_day(self):
+        wells = {
+            "PeakWell": [1000, 0, 0, 0],
+            "SteadyWell": [400, 400, 400, 400],
+        }
+        self.assertEqual(find_highest_producing_well(wells), "SteadyWell")
+        self.assertEqual(find_lowest_producing_well(wells), "PeakWell")
+        self.assertEqual(
+            find_highest_producing_well(wells, by="peak"), "PeakWell"
+        )
+
+    def test_ranking_methods_can_differ(self):
+        wells = {"Long": [100] * 10, "Short": [300, 300]}
+        self.assertEqual(
+            find_highest_producing_well(wells, by="average"), "Short"
+        )
+        self.assertEqual(
+            find_highest_producing_well(wells, by="total"), "Long"
+        )
+
+    def test_ranking_unknown_method_rejected(self):
+        with self.assertRaises(ValueError):
+            find_highest_producing_well(self.wells, by="best")
+
+    def test_corrupted_json_raises_and_keeps_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            filename = os.path.join(directory, "production.json")
+            save_production_data(self.wells, filename)
+            with open(filename, encoding="utf-8") as file:
+                damaged_text = file.read()[:-15]
+            with open(filename, "w", encoding="utf-8") as file:
+                file.write(damaged_text)
+
+            with self.assertRaises(CorruptedDataError):
+                load_production_data(filename)
+
+            with open(filename, encoding="utf-8") as file:
+                self.assertEqual(file.read(), damaged_text)
+            with open(filename + ".corrupt", encoding="utf-8") as file:
+                self.assertEqual(file.read(), damaged_text)
+
+    def test_second_corruption_keeps_first_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            filename = os.path.join(directory, "production.json")
+            for text in ("{broken-one", "{broken-two"):
+                with open(filename, "w", encoding="utf-8") as file:
+                    file.write(text)
+                with self.assertRaises(CorruptedDataError):
+                    load_production_data(filename)
+
+            with open(filename + ".corrupt", encoding="utf-8") as file:
+                self.assertEqual(file.read(), "{broken-one")
+            with open(filename + ".corrupt2", encoding="utf-8") as file:
+                self.assertEqual(file.read(), "{broken-two")
+
+    def test_load_rejects_invalid_contents(self):
+        bad_documents = {
+            "top level is a list": "[1, 2, 3]",
+            "well is not a list": '{"A": "text"}',
+            "text value": '{"A": [100, "x"]}',
+            "negative value": '{"A": [100, -5]}',
+            "NaN value": '{"A": [100, NaN]}',
+            "empty well": '{"A": []}',
+            "duplicate names": '{"A": [1], "a": [2]}',
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            for label, text in bad_documents.items():
+                with self.subTest(label):
+                    filename = os.path.join(directory, "bad.json")
+                    with open(filename, "w", encoding="utf-8") as file:
+                        file.write(text)
+                    with self.assertRaises(CorruptedDataError):
+                        load_production_data(filename)
+
+    def test_save_rejects_invalid_data_and_keeps_old_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            filename = os.path.join(directory, "production.json")
+            save_production_data(self.wells, filename)
+            with self.assertRaises(ValueError):
+                save_production_data({"Bad": [100, -1]}, filename)
+            self.assertEqual(load_production_data(filename), self.wells)
+
+    def test_save_leaves_no_temporary_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            filename = os.path.join(directory, "production.json")
+            save_production_data(self.wells, filename)
+            self.assertEqual(os.listdir(directory), ["production.json"])
+
+    def test_csv_export_content(self):
+        with tempfile.TemporaryDirectory() as directory:
+            filename = os.path.join(directory, "production.csv")
+            export_production_to_csv(self.wells, filename)
+            with open(filename, newline="", encoding="utf-8") as file:
+                rows = list(csv.reader(file))
+        self.assertEqual(rows[0], ["Well Name", "Day", "Production (barrels)"])
+        self.assertEqual(rows[1], ["Taura-1", "1", "800"])
+        self.assertEqual(len(rows), 7)
 
 
 if __name__ == "__main__":

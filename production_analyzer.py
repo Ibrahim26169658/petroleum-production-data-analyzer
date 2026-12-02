@@ -3,6 +3,12 @@ import math
 import json
 import os
 import csv
+import shutil
+import tempfile
+
+
+class CorruptedDataError(ValueError):
+    """Raised when a saved production file exists but cannot be trusted."""
 
 
 def validate_production(production):
@@ -81,40 +87,116 @@ def calculate_overall_average(wells):
     return sum(values) / len(values) if values else 0
 
 
-def find_highest_producing_well(wells):
+RANKING_METHODS = {
+    "average": calculate_average_production,   # mean daily rate (default)
+    "total": calculate_total_production,       # cumulative production
+    "peak": calculate_maximum_production,      # best single day
+}
+
+
+def _pick_well(wells, by, chooser):
+    if by not in RANKING_METHODS:
+        raise ValueError(
+            f"Unknown ranking method {by!r}. "
+            f"Choose from: {', '.join(RANKING_METHODS)}"
+        )
+
+    measure = RANKING_METHODS[by]
     valid = {name: data for name, data in wells.items() if data}
     if not valid:
         return None
-    return max(valid, key=lambda name: max(valid[name]))
+
+    return chooser(valid, key=lambda name: measure(valid[name]))
 
 
-def find_lowest_producing_well(wells):
-    valid = {name: data for name, data in wells.items() if data}
-    if not valid:
-        return None
-    return min(valid, key=lambda name: min(valid[name]))
+def find_highest_producing_well(wells, by="average"):
+    """Well with the highest average daily production (or by='total'/'peak')."""
+    return _pick_well(wells, by, max)
+
+
+def find_lowest_producing_well(wells, by="average"):
+    """Well with the lowest average daily production (or by='total'/'peak')."""
+    return _pick_well(wells, by, min)
+
+
+def check_wells_data(wells):
+    """Raise ValueError (with the reason) if the wells dictionary is not valid."""
+    if not isinstance(wells, dict):
+        raise ValueError("Production data must be a dictionary of well name -> list.")
+
+    seen = set()
+    for name, data in wells.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"Invalid well name: {name!r}")
+
+        key = name.strip().casefold()
+        if key in seen:
+            raise ValueError(f"Duplicate well name (ignoring case): {name!r}")
+        seen.add(key)
+
+        if not isinstance(data, list) or not data:
+            raise ValueError(f"Well {name!r} needs a non-empty list of values.")
+
+        for position, value in enumerate(data, start=1):
+            if not validate_production(value):
+                raise ValueError(
+                    f"Well {name!r}, record {position}: "
+                    f"invalid production value {value!r}"
+                )
 
 
 def save_production_data(wells, filename):
-    with open(filename, "w") as file:
-        json.dump(wells, file, indent=4)
+    """Validate, then write safely: temp file first, then replace the old file."""
+    check_wells_data(wells)
+
+    directory = os.path.dirname(os.path.abspath(filename))
+    handle, temp_path = tempfile.mkstemp(dir=directory, suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            json.dump(wells, file, indent=4)
+        os.replace(temp_path, filename)
+    except BaseException:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+        raise
     return True
 
 
+def _backup_path(filename):
+    candidate = filename + ".corrupt"
+    counter = 1
+    while os.path.exists(candidate):
+        counter += 1
+        candidate = f"{filename}.corrupt{counter}"
+    return candidate
+
+
 def load_production_data(filename):
+    """Return the saved wells, {} if there is no file yet.
+
+    A damaged or invalid file is never silently replaced by {}: a backup copy
+    is kept and CorruptedDataError is raised so the problem is visible.
+    """
     if not os.path.exists(filename):
         return {}
 
     try:
-        with open(filename, "r") as file:
+        with open(filename, "r", encoding="utf-8") as file:
             data = json.load(file)
-            return data if isinstance(data, dict) else {}
-    except (json.JSONDecodeError, OSError):
-        return {}
+        check_wells_data(data)
+    except ValueError as error:   # includes JSONDecodeError and UnicodeDecodeError
+        backup = _backup_path(filename)
+        shutil.copy2(filename, backup)
+        raise CorruptedDataError(
+            f"{filename} could not be trusted ({error}). "
+            f"A copy was saved as {backup}; the original was left untouched."
+        ) from error
+
+    return data
 
 
 def export_production_to_csv(wells, filename):
-    with open(filename, "w", newline="") as file:
+    with open(filename, "w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(["Well Name", "Day", "Production (barrels)"])
 
